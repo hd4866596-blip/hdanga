@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tài Xỉu - Mini Web</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#f59e0b;--muted:#94a3b8;--glass:rgba(255,255,255,0.03)}
+    *{box-sizing:border-box;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{margin:0;background:linear-gradient(180deg,#071028 0%, #081227 60%);color:#e6eef8;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+    .card{width:900px;max-width:100%;background:linear-gradient(180deg,var(--card),#071021);border-radius:14px;padding:22px;box-shadow:0 8px 30px rgba(2,6,23,0.6);display:grid;grid-template-columns:1fr 360px;gap:18px}
+    h1{margin:0 0 6px;font-size:20px}
+    .left{padding:12px}
+    .controls{display:flex;gap:10px;align-items:center;margin-bottom:12px}
+    .chip{background:var(--glass);padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.03);cursor:pointer}
+    .chip.selected{background:linear-gradient(90deg,#ffe7c4, #ffd29b);color:#111;border:1px solid rgba(0,0,0,0.1);font-weight:600}
+    .dice-row{display:flex;gap:12px;align-items:center}
+    .die{width:92px;height:92px;border-radius:12px;background:linear-gradient(180deg,#fff,#e6eef8);display:flex;align-items:center;justify-content:center;font-size:26px;color:#111;font-weight:700;box-shadow:0 6px 20px rgba(2,6,23,0.5)}
+    .result{margin-top:14px;padding:12px;background:rgba(255,255,255,0.02);border-radius:10px;border:1px solid rgba(255,255,255,0.03)}
+    .right{padding:12px;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);border-radius:10px}
+    button{background:var(--accent);border:none;padding:10px 14px;border-radius:10px;color:#081226;font-weight:700;cursor:pointer}
+    .history{max-height:320px;overflow:auto;margin-top:8px}
+    .row{display:flex;justify-content:space-between;padding:8px;border-bottom:1px dashed rgba(255,255,255,0.02);font-size:14px;color:var(--muted)}
+    .sum-badge{background:rgba(255,255,255,0.06);padding:6px 8px;border-radius:8px}
+    footer{grid-column:1/-1;margin-top:10px;text-align:center;color:var(--muted);font-size:13px}
+    @media (max-width:880px){.card{grid-template-columns:1fr;}.right{order:2}}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="left">
+      <h1>Tài Xỉu - Chơi ngay</h1>
+      <div style="color:var(--muted);font-size:14px;margin-bottom:12px">Chọn cửa, đặt cược và lắc 3 con xúc xắc. Tổng 4-10 = Xỉu, 11-17 = Tài.</div>
+
+      <div class="controls">
+        <div id="betT" class="chip selected">Tài</div>
+        <div id="betX" class="chip">Xỉu</div>
+        <div style="flex:1"></div>
+        <div style="color:var(--muted);font-size:13px">Số tiền: <span id="balance">1000</span></div>
+      </div>
+
+      <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px">
+        <input id="stake" type="number" min="1" value="50" style="width:120px;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit" />
+        <button id="rollBtn">Lắc bốc!</button>
+        <button id="betHalf" class="chip">1/2</button>
+        <button id="betMax" class="chip">MAX</button>
+      </div>
+
+      <div class="dice-row">
+        <div id="d1" class="die">—</div>
+        <div id="d2" class="die">—</div>
+        <div id="d3" class="die">—</div>
+        <div style="margin-left:12px">
+          <div class="result"><strong>Kết quả:</strong> <span id="out">Chưa chơi</span></div>
+          <div style="margin-top:8px;color:var(--muted);font-size:13px">Tiền thắng/thua sẽ được cộng trừ tự động.</div>
+        </div>
+      </div>
+
+      <div class="result" id="detailed"></div>
+    </div>
+
+    <div class="right">
+      <h2 style="margin:0 0 8px">Lịch sử</h2>
+      <div class="history" id="history"></div>
+      <div style="margin-top:12px;color:var(--muted);font-size:13px">Luật: Tổng 3 xúc xắc 4-10 = Xỉu, 11-17 = Tài. (3 hoặc 18 là trường hợp đặc biệt, được tính theo cửa tương ứng nếu bạn muốn - ở bản này sẽ tính bình thường.)</div>
+    </div>
+
+    <footer>File mẫu — triển khai lên GitHub Pages để public (index.html)</footer>
+  </div>
+
+  <script>
+    // state
+    let balance = 1000;
+    const betT = document.getElementById('betT');
+    const betX = document.getElementById('betX');
+    const stakeInput = document.getElementById('stake');
+    const balanceEl = document.getElementById('balance');
+    const rollBtn = document.getElementById('rollBtn');
+    const d1 = document.getElementById('d1');
+    const d2 = document.getElementById('d2');
+    const d3 = document.getElementById('d3');
+    const out = document.getElementById('out');
+    const detailed = document.getElementById('detailed');
+    const historyEl = document.getElementById('history');
+
+    let selected = 'tai'; // 'tai' or 'xiu'
+    function select(s){selected=s; betT.classList.toggle('selected',s==='tai'); betX.classList.toggle('selected',s==='xiu');}
+    betT.onclick = ()=>select('tai'); betX.onclick = ()=>select('xiu');
+
+    document.getElementById('betHalf').onclick = ()=>{stakeInput.value = Math.max(1,Math.floor(balance/2))}
+    document.getElementById('betMax').onclick = ()=>{stakeInput.value = Math.max(1,balance)}
+
+    function rndDie(){return Math.floor(Math.random()*6)+1}
+
+    function animateDice(rolls, done){
+      let i=0;
+      const iv = setInterval(()=>{
+        d1.textContent = Math.floor(Math.random()*6)+1;
+        d2.textContent = Math.floor(Math.random()*6)+1;
+        d3.textContent = Math.floor(Math.random()*6)+1;
+        i++; if(i>=rolls){clearInterval(iv); done();}
+      },80);
+    }
+
+    function pushHistory(sum, dice, choice, stake, delta){
+      const row = document.createElement('div'); row.className='row';
+      const left = document.createElement('div'); left.innerHTML = `<span style="font-weight:600">${choice.toUpperCase()}</span> · ${dice.join('-')}`;
+      const right = document.createElement('div'); right.innerHTML = `<span class="sum-badge">${sum}</span> <span style="margin-left:8px">${delta>0?'+':''}${delta}</span>`;
+      row.appendChild(left); row.appendChild(right); historyEl.prepend(row);
+    }
+
+    function settle(dice, stake){
+      const sum = dice.reduce((a,b)=>a+b,0);
+      const isTai = sum>=11 && sum<=17;
+      const choice = selected;
+      let win=false;
+      if((isTai && choice==='tai') || (!isTai && choice==='xiu')) win=true;
+      // payout 1:1 for simplicity
+      const delta = win? stake : -stake;
+      balance += delta; balanceEl.textContent = balance;
+      out.textContent = `${sum} → ${win? 'Bạn thắng':'Bạn thua'}`;
+      detailed.innerHTML = `Xúc xắc: ${dice.join(', ')} · Tổng: <strong>${sum}</strong> · Cửa bạn: <strong>${choice}</strong> · Kết quả: <strong>${win? 'Thắng':'Thua'}</strong>`;
+      pushHistory(sum,dice,choice,stake,delta);
+    }
+
+    rollBtn.onclick = ()=>{
+      let stake = parseInt(stakeInput.value||0,10);
+      if(isNaN(stake) || stake<=0){alert('Nhập số tiền cược hợp lệ (>0)'); return}
+      if(stake>balance){alert('Bạn không đủ tiền để cược'); return}
+      rollBtn.disabled = true; rollBtn.textContent='Đang lắc...';
+      animateDice(10, ()=>{
+        const dice = [rndDie(),rndDie(),rndDie()];
+        d1.textContent=dice[0]; d2.textContent=dice[1]; d3.textContent=dice[2];
+        settle(dice, stake);
+        rollBtn.disabled=false; rollBtn.textContent='Lắc bốc!';
+      });
+    }
+
+    // init
+    balanceEl.textContent = balance; select('tai');
+
+  </script>
+</body>
+</html>
